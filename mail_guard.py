@@ -24,9 +24,10 @@ def spf_records(records):
     return [r for r in records if r.lower() == "v=spf1" or r.lower().startswith("v=spf1 ")]
 
 
-def count_lookups(record, lookup, seen):
+def count_lookups(record, lookup, seen, missing):
     """DNS lookups a receiver needs for this record; more than 10 makes SPF fail."""
     total = 0
+    has_all = any(t.lower().lstrip("+-~?") == "all" for t in record.split()[1:])
     for term in record.split()[1:]:
         term = term.lower().lstrip("+-~?")
         name = term.split(":", 1)[0].split("/", 1)[0].split("=", 1)[0]
@@ -37,8 +38,12 @@ def count_lookups(record, lookup, seen):
             target = term.split(":", 1)[-1] if name == "include" else term.split("=", 1)[-1]
             if target not in seen and "%" not in target:
                 seen.add(target)
-                for inner in spf_records(lookup(target))[:1]:
-                    total += count_lookups(inner, lookup, seen)
+                inner = spf_records(lookup(target))
+                if inner:
+                    total += count_lookups(inner[0], lookup, seen, missing)
+                # Receivers never follow a redirect when the record ends in "all".
+                elif name == "include" or not has_all:
+                    missing.append(target)
     return total
 
 
@@ -59,7 +64,10 @@ def check_spf(domain, lookup):
         found.append(("medium", "SPF", "has no 'all' at the end, so unlisted servers are not rejected"))
     if any(t.lstrip("+-~?").split(":")[0] == "ptr" for t in terms):
         found.append(("low", "SPF", "uses ptr, which is slow and no longer recommended"))
-    lookups = count_lookups(records[0], lookup, {domain.lower()})
+    missing = []
+    lookups = count_lookups(records[0], lookup, {domain.lower()}, missing)
+    for target in missing:
+        found.append(("high", "SPF", f"points to {target}, which has no SPF record, so the check fails"))
     if lookups > 10:
         found.append(("high", "SPF", f"needs {lookups} DNS lookups; over 10, SPF stops working"))
     return found

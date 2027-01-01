@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reports an `include:` or `redirect=` that points to a domain without an SPF record.
 - A subdomain now gets the DMARC policy it inherits, including `sp=`, instead of "no DMARC record".
 - Redirected output on Windows no longer crashes on names with letters outside its codepage.
 - Cutting the output short, as with `| head`, no longer ends in an error.

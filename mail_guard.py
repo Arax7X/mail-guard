@@ -69,13 +69,27 @@ def tags(record):
     return {k.strip().lower(): v.strip() for k, sep, v in (p.partition("=") for p in record.split(";")) if sep}
 
 
+def find_dmarc(domain, lookup):
+    """The DMARC records that apply to a domain, and the name that publishes them."""
+    labels = domain.split(".")
+    # A subdomain without a record of its own follows the one above it.
+    for start in range(max(1, len(labels) - 1)):
+        name = ".".join(labels[start:])
+        records = [r for r in lookup(f"_dmarc.{name}") if r.startswith("v=DMARC1")]
+        if records:
+            return records, name
+    return [], domain
+
+
 def check_dmarc(domain, lookup):
-    records = [r for r in lookup(f"_dmarc.{domain}") if r.startswith("v=DMARC1")]
+    records, source = find_dmarc(domain, lookup)
     if not records:
         return [("high", "DMARC", "no DMARC record, so forged mail is not rejected")]
     if len(records) > 1:
         return [("high", "DMARC", "more than one DMARC record, so receivers ignore them all")]
     t = tags(records[0])
+    if source != domain:
+        t["p"] = t.pop("sp", t.get("p", ""))
     found = []
     policy = t.get("p", "").lower()
     if policy not in {"quarantine", "reject"}:
@@ -88,6 +102,8 @@ def check_dmarc(domain, lookup):
         found.append(("low", "DMARC", f"pct={t['pct']} applies the policy to only part of the mail"))
     if "rua" not in t:
         found.append(("low", "DMARC", "no rua= address, so you never see who sends as you"))
+    if source != domain:
+        found = [(s, c, f"{m} (inherited from {source})") for s, c, m in found]
     return found
 
 

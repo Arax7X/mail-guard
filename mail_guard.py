@@ -18,6 +18,9 @@ def lookup_txt(name):
         answers = dns.resolver.resolve(name, "TXT", lifetime=10)
     except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
         return []
+    # A broken name inside someone's record has nothing published, and must not end the check.
+    except (dns.name.EmptyLabel, dns.name.LabelTooLong, dns.name.NameTooLong):
+        return []
     return [b"".join(r.strings).decode("utf-8", "replace") for r in answers]
 
 

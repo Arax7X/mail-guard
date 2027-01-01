@@ -21,7 +21,7 @@ class NarrowOutputTests(unittest.TestCase):
                 [sys.executable, str(ROOT / "mail_guard.py"), *arguments], cwd=temporary,
                 env={**os.environ, "PYTHONIOENCODING": "cp1252"}, capture_output=True, timeout=60)
         self.assertNotIn(b"Traceback", done.stderr)
-        self.assertIn(b"\\u0141", done.stdout)
+        self.assertIn(b"\\u0142", done.stdout)
 
 
 if __name__ == "__main__":

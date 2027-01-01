@@ -1,0 +1,18 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "mail-guard"
+version = "0.1.0"
+description = "Check whether other people can send email as your domain (SPF, DMARC and DKIM)"
+readme = "README.md"
+requires-python = ">=3.10"
+license = "MIT"
+dependencies = ["dnspython>=2.4"]
+
+[project.scripts]
+mail-guard = "mail_guard:main"
+
+[tool.setuptools]
+py-modules = ["mail_guard"]

@@ -1,0 +1,150 @@
+#!/usr/bin/env python3
+"""Check whether other people can send email as your domain (SPF, DMARC and DKIM)."""
+import argparse
+import base64
+import json
+import sys
+
+__version__ = "0.1.0"
+RANK = {"high": 3, "medium": 2, "low": 1}
+
+
+def lookup_txt(name):
+    """The TXT records of a name, or an empty list when it has none."""
+    import dns.resolver
+    try:
+        answers = dns.resolver.resolve(name, "TXT", lifetime=10)
+    except (dns.resolver.NXDOMAIN, dns.resolver.NoAnswer):
+        return []
+    return [b"".join(r.strings).decode("utf-8", "replace") for r in answers]
+
+
+def spf_records(records):
+    return [r for r in records if r.lower() == "v=spf1" or r.lower().startswith("v=spf1 ")]
+
+
+def count_lookups(record, lookup, seen):
+    """DNS lookups a receiver needs for this record; more than 10 makes SPF fail."""
+    total = 0
+    for term in record.split()[1:]:
+        term = term.lower().lstrip("+-~?")
+        name = term.split(":", 1)[0].split("/", 1)[0].split("=", 1)[0]
+        if name not in {"include", "a", "mx", "ptr", "exists", "redirect"}:
+            continue
+        total += 1
+        if name in {"include", "redirect"} and total <= 20:
+            target = term.split(":", 1)[-1] if name == "include" else term.split("=", 1)[-1]
+            if target not in seen and "%" not in target:
+                seen.add(target)
+                for inner in spf_records(lookup(target))[:1]:
+                    total += count_lookups(inner, lookup, seen)
+    return total
+
+
+def check_spf(domain, lookup):
+    records = spf_records(lookup(domain))
+    if not records:
+        return [("high", "SPF", "no SPF record, so any server may claim to send for you")]
+    if len(records) > 1:
+        return [("high", "SPF", "more than one SPF record, which receivers treat as an error")]
+    found = []
+    terms = records[0].lower().split()[1:]
+    ending = next((t for t in terms if t.lstrip("+-~?") == "all"), None)
+    if ending in {"all", "+all"}:
+        found.append(("high", "SPF", "ends in +all, which allows every server on the internet"))
+    elif ending == "?all":
+        found.append(("medium", "SPF", "ends in ?all, which protects nothing"))
+    elif ending is None and not any(t.startswith("redirect=") for t in terms):
+        found.append(("medium", "SPF", "has no 'all' at the end, so unlisted servers are not rejected"))
+    if any(t.lstrip("+-~?").split(":")[0] == "ptr" for t in terms):
+        found.append(("low", "SPF", "uses ptr, which is slow and no longer recommended"))
+    lookups = count_lookups(records[0], lookup, {domain.lower()})
+    if lookups > 10:
+        found.append(("high", "SPF", f"needs {lookups} DNS lookups; over 10, SPF stops working"))
+    return found
+
+
+def tags(record):
+    return {k.strip().lower(): v.strip() for k, sep, v in (p.partition("=") for p in record.split(";")) if sep}
+
+
+def check_dmarc(domain, lookup):
+    records = [r for r in lookup(f"_dmarc.{domain}") if r.startswith("v=DMARC1")]
+    if not records:
+        return [("high", "DMARC", "no DMARC record, so forged mail is not rejected")]
+    if len(records) > 1:
+        return [("high", "DMARC", "more than one DMARC record, so receivers ignore them all")]
+    t = tags(records[0])
+    found = []
+    policy = t.get("p", "").lower()
+    if policy not in {"quarantine", "reject"}:
+        found.append(("high" if policy != "none" else "medium", "DMARC",
+                      "p=none only watches; forged mail is still delivered" if policy == "none"
+                      else "no valid p= policy"))
+    elif t.get("sp", "").lower() == "none":
+        found.append(("medium", "DMARC", "sp=none leaves your subdomains open to forgery"))
+    if t.get("pct", "100") != "100":
+        found.append(("low", "DMARC", f"pct={t['pct']} applies the policy to only part of the mail"))
+    if "rua" not in t:
+        found.append(("low", "DMARC", "no rua= address, so you never see who sends as you"))
+    return found
+
+
+def check_dkim(domain, selector, lookup):
+    label = f"DKIM {selector}"
+    records = [r for r in lookup(f"{selector}._domainkey.{domain}") if "p=" in r]
+    if not records:
+        return [("medium", label, "no key published for this selector")]
+    t = tags(records[0])
+    key = "".join(t.get("p", "").split())
+    if not key:
+        return [("low", label, "the key is revoked (empty p=)")]
+    if t.get("k", "rsa").lower() != "rsa":
+        return []
+    try:
+        size = len(base64.b64decode(key, validate=True))
+    except ValueError:
+        return [("high", label, "the key is not valid base64")]
+    # A 1024-bit RSA public key is about 162 bytes, a 2048-bit one about 294.
+    if size < 200:
+        return [("medium", label, "the RSA key is 1024 bits or less; use 2048")]
+    return []
+
+
+def check(domain, selectors=(), lookup=lookup_txt):
+    domain = domain.strip().rstrip(".").lower()
+    found = check_spf(domain, lookup) + check_dmarc(domain, lookup)
+    for selector in selectors:
+        found += check_dkim(domain, selector, lookup)
+    return found
+
+
+def main(argv=None):
+    parser = argparse.ArgumentParser(prog="mail-guard", description=__doc__)
+    parser.add_argument("domains", nargs="+")
+    parser.add_argument("--selector", action="append", default=[], help="DKIM selector to check (repeatable)")
+    parser.add_argument("--json", action="store_true")
+    parser.add_argument("--version", action="version", version=__version__)
+    args = parser.parse_args(argv)
+    results, failed = [], False
+    for domain in args.domains:
+        try:
+            found = check(domain, args.selector)
+        except Exception as error:  # a DNS failure must not look like a clean result
+            print(f"mail-guard: {domain}: {error}", file=sys.stderr)
+            failed = True
+            continue
+        results += [{"domain": domain, "severity": s, "check": c, "problem": m} for s, c, m in found]
+        if not args.json:
+            print(f"{domain}: {len(found)} finding(s)")
+            for s, c, m in sorted(found, key=lambda f: -RANK[f[0]]):
+                print(f"  [{s}] {c}: {m}")
+    if args.json:
+        print(json.dumps(results, indent=2))
+    if failed:
+        return 2
+    return 1 if any(r["severity"] == "high" for r in results) else 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

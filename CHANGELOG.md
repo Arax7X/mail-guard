@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A broken name inside an SPF or DMARC record no longer stops the whole check.
 - Reports DMARC report addresses that would silently receive nothing.
 - Reports SPF address ranges that are far too wide or not valid.
 - `--file` checks a whole list of domains.

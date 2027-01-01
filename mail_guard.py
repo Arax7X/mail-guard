@@ -2,6 +2,7 @@
 """Check whether other people can send email as your domain (SPF, DMARC and DKIM)."""
 import argparse
 import base64
+import ipaddress
 import json
 import os
 import sys
@@ -22,6 +23,23 @@ def lookup_txt(name):
 
 def spf_records(records):
     return [r for r in records if r.lower() == "v=spf1" or r.lower().startswith("v=spf1 ")]
+
+
+def check_ranges(terms):
+    """Addresses the record lets through that are far too many, or not addresses at all."""
+    found = []
+    for term in terms:
+        kind, _, value = term.lstrip("+").partition(":")
+        if kind not in ("ip4", "ip6"):
+            continue
+        try:
+            network = ipaddress.ip_network(value, strict=False)
+        except ValueError:
+            found.append(("high", "SPF", f"{term} is not a valid address, so the record fails"))
+            continue
+        if network.prefixlen < (8 if network.version == 4 else 16):
+            found.append(("high", "SPF", f"{term} allows a large part of the internet to send as you"))
+    return found
 
 
 def count_lookups(record, lookup, seen, missing):
@@ -64,6 +82,7 @@ def check_spf(domain, lookup):
         found.append(("medium", "SPF", "has no 'all' at the end, so unlisted servers are not rejected"))
     if any(t.lstrip("+-~?").split(":")[0] == "ptr" for t in terms):
         found.append(("low", "SPF", "uses ptr, which is slow and no longer recommended"))
+    found += check_ranges(terms)
     missing = []
     lookups = count_lookups(records[0], lookup, {domain.lower()}, missing)
     for target in missing:

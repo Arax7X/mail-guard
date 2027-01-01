@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reports SPF address ranges that are far too wide or not valid.
 - `--file` checks a whole list of domains.
 - Reports an `include:` or `redirect=` that points to a domain without an SPF record.
 - A subdomain now gets the DMARC policy it inherits, including `sp=`, instead of "no DMARC record".

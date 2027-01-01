@@ -6,6 +6,7 @@ import ipaddress
 import json
 import os
 import sys
+import urllib.parse
 
 __version__ = "0.1.0"
 RANK = {"high": 3, "medium": 2, "low": 1}
@@ -181,8 +182,19 @@ def check_mta_sts(domain, lookup):
     return [("low", "MTA-STS", "no policy, so mail to you can be forced to travel unencrypted")]
 
 
+def domain_of(text):
+    """The domain in what was typed, which may be a web address or a mail address."""
+    text = text.strip()
+    if "://" in text:
+        text = urllib.parse.urlsplit(text).hostname or ""
+    text = text.split("/")[0].rsplit("@", 1)[-1].rstrip(".").lower()
+    if not text or any(c.isspace() or c == ":" for c in text) or ".." in text:
+        raise ValueError("not a domain name")
+    return text
+
+
 def check(domain, selectors=(), lookup=lookup_txt):
-    domain = domain.strip().rstrip(".").lower()
+    domain = domain_of(domain)
     found = check_spf(domain, lookup) + check_dmarc(domain, lookup) + check_mta_sts(domain, lookup)
     for selector in selectors:
         found += check_dkim(domain, selector, lookup)
@@ -209,6 +221,7 @@ def main(argv=None):
     results, failed = [], False
     for domain in domains:
         try:
+            domain = domain_of(domain)
             found = check(domain, args.selector)
         except Exception as error:  # a DNS failure must not look like a clean result
             print(f"mail-guard: {domain}: {error}", file=sys.stderr)

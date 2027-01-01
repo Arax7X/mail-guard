@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A pasted web or mail address is reduced to its domain instead of being checked as typed.
 - A broken name inside an SPF or DMARC record no longer stops the whole check.
 - Reports DMARC report addresses that would silently receive nothing.
 - Reports SPF address ranges that are far too wide or not valid.

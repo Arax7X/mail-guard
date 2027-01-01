@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Reports DMARC report addresses that would silently receive nothing.
 - Reports SPF address ranges that are far too wide or not valid.
 - `--file` checks a whole list of domains.
 - Reports an `include:` or `redirect=` that points to a domain without an SPF record.

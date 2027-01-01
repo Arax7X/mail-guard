@@ -108,6 +108,22 @@ def find_dmarc(domain, lookup):
     return [], domain
 
 
+def dropped_reports(record, source, lookup):
+    """Report addresses at another domain that has not agreed to receive them."""
+    found = []
+    for address in record.get("rua", "").split(","):
+        address = address.strip()
+        if not address.lower().startswith("mailto:") or "@" not in address:
+            continue
+        other = address.rsplit("@", 1)[1].split("!")[0].rstrip(".").lower()
+        if other == source or other.endswith(f".{source}") or source.endswith(f".{other}"):
+            continue
+        name = f"{source}._report._dmarc.{other}"
+        if not any(r.startswith("v=DMARC1") for r in lookup(name)):
+            found.append(("medium", "DMARC", f"reports to {other} are dropped until it publishes {name}"))
+    return found
+
+
 def check_dmarc(domain, lookup):
     records, source = find_dmarc(domain, lookup)
     if not records:
@@ -129,6 +145,7 @@ def check_dmarc(domain, lookup):
         found.append(("low", "DMARC", f"pct={t['pct']} applies the policy to only part of the mail"))
     if "rua" not in t:
         found.append(("low", "DMARC", "no rua= address, so you never see who sends as you"))
+    found += dropped_reports(t, source, lookup)
     if source != domain:
         found = [(s, c, f"{m} (inherited from {source})") for s, c, m in found]
     return found

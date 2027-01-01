@@ -111,9 +111,15 @@ def check_dkim(domain, selector, lookup):
     return []
 
 
+def check_mta_sts(domain, lookup):
+    if any(r.startswith("v=STSv1") for r in lookup(f"_mta-sts.{domain}")):
+        return []
+    return [("low", "MTA-STS", "no policy, so mail to you can be forced to travel unencrypted")]
+
+
 def check(domain, selectors=(), lookup=lookup_txt):
     domain = domain.strip().rstrip(".").lower()
-    found = check_spf(domain, lookup) + check_dmarc(domain, lookup)
+    found = check_spf(domain, lookup) + check_dmarc(domain, lookup) + check_mta_sts(domain, lookup)
     for selector in selectors:
         found += check_dkim(domain, selector, lookup)
     return found

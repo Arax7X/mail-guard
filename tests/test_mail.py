@@ -8,7 +8,8 @@ def dns(table):
 
 
 GOOD = {"x.test": ["v=spf1 ip4:192.0.2.1 -all"],
-        "_dmarc.x.test": ["v=DMARC1; p=reject; rua=mailto:d@x.test"]}
+        "_dmarc.x.test": ["v=DMARC1; p=reject; rua=mailto:d@x.test"],
+        "_mta-sts.x.test": ["v=STSv1; id=1"]}
 
 
 def problems(table, selectors=()):
@@ -20,7 +21,7 @@ class MailTest(unittest.TestCase):
         self.assertEqual(problems(GOOD), [])
 
     def test_nothing_published(self):
-        self.assertEqual(len(problems({})), 2)
+        self.assertEqual(len(problems({})), 3)
 
     def test_allow_everyone(self):
         self.assertIn("+all", problems({**GOOD, "x.test": ["v=spf1 +all"]})[0])

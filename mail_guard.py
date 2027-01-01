@@ -152,13 +152,23 @@ def check(domain, selectors=(), lookup=lookup_txt):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(prog="mail-guard", description=__doc__)
-    parser.add_argument("domains", nargs="+")
+    parser.add_argument("domains", nargs="*")
+    parser.add_argument("--file", help="file with one domain per line, # for comments")
     parser.add_argument("--selector", action="append", default=[], help="DKIM selector to check (repeatable)")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
+    domains = list(args.domains)
+    if args.file:
+        try:
+            with open(args.file, encoding="utf-8-sig") as handle:
+                domains += [d for d in (line.split("#")[0].strip() for line in handle) if d]
+        except (OSError, UnicodeDecodeError) as error:
+            parser.error(str(error))
+    if not domains:
+        parser.error("give a domain or --file")
     results, failed = [], False
-    for domain in args.domains:
+    for domain in domains:
         try:
             found = check(domain, args.selector)
         except Exception as error:  # a DNS failure must not look like a clean result

@@ -12,7 +12,7 @@ license = "MIT"
 dependencies = ["dnspython>=2.4"]
 
 [project.scripts]
-mail-guard = "mail_guard:main"
+mail-guard = "mail_guard:run"
 
 [tool.setuptools]
 py-modules = ["mail_guard"]

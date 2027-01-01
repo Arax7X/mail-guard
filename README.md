@@ -15,6 +15,7 @@ pip install git+https://github.com/Arax7X/mail-guard
 ```sh
 mail-guard yourcompany.com
 mail-guard yourcompany.com --selector google
+mail-guard --file domains.txt
 ```
 
 ## What it does

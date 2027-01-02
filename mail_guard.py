@@ -164,16 +164,19 @@ def check_dkim(domain, selector, lookup):
     key = "".join(t.get("p", "").split())
     if not key:
         return [("low", label, "the key is revoked (empty p=)")]
+    testing = []
+    if "y" in t.get("t", "").split(":"):
+        testing = [("low", label, "the key is marked as testing (t=y), so receivers may treat mail as unsigned")]
     if t.get("k", "rsa").lower() != "rsa":
-        return []
+        return testing
     try:
         size = len(base64.b64decode(key, validate=True))
     except ValueError:
         return [("high", label, "the key is not valid base64")]
     # A 1024-bit RSA public key is about 162 bytes, a 2048-bit one about 294.
     if size < 200:
-        return [("medium", label, "the RSA key is 1024 bits or less; use 2048")]
-    return []
+        return [("medium", label, "the RSA key is 1024 bits or less; use 2048")] + testing
+    return testing
 
 
 # The names that large mail providers and common mail software use.

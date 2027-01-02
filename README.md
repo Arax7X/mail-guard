@@ -24,6 +24,8 @@ Checks SPF (missing, doubled, too open, over 10 lookups), DMARC (missing, watch 
 
 A pasted web or mail address works too. The exit code is 1 when something serious is found and 2 when a domain could not be checked; `--json` gives the findings to other programs.
 
+Do not know your DKIM selector? `--find-dkim` tries the usual ones.
+
 ## Licence
 
 MIT

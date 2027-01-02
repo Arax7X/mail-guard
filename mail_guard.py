@@ -176,6 +176,24 @@ def check_dkim(domain, selector, lookup):
     return []
 
 
+# The names that large mail providers and common mail software use.
+COMMON_SELECTORS = ("default", "google", "selector1", "selector2", "k1", "k2", "k3", "s1", "s2", "mail",
+                    "dkim", "smtp", "fm1", "fm2", "fm3", "protonmail", "mxvault", "zoho")
+
+
+def find_dkim(domain, lookup):
+    """Check the keys published under well-known selectors."""
+    found, any_key = [], False
+    for selector in COMMON_SELECTORS:
+        if any("p=" in r for r in lookup(f"{selector}._domainkey.{domain}")):
+            any_key = True
+            found += check_dkim(domain, selector, lookup)
+    if not any_key:
+        # The selector can be any word, so this is not proof that mail goes unsigned.
+        found.append(("low", "DKIM", "no key under the usual selectors; name yours with --selector"))
+    return found
+
+
 def check_mta_sts(domain, lookup):
     if any(r.startswith("v=STSv1") for r in lookup(f"_mta-sts.{domain}")):
         return []
@@ -193,11 +211,13 @@ def domain_of(text):
     return text
 
 
-def check(domain, selectors=(), lookup=lookup_txt):
+def check(domain, selectors=(), lookup=lookup_txt, find=False):
     domain = domain_of(domain)
     found = check_spf(domain, lookup) + check_dmarc(domain, lookup) + check_mta_sts(domain, lookup)
     for selector in selectors:
         found += check_dkim(domain, selector, lookup)
+    if find and not selectors:
+        found += find_dkim(domain, lookup)
     return found
 
 
@@ -206,6 +226,7 @@ def main(argv=None):
     parser.add_argument("domains", nargs="*")
     parser.add_argument("--file", help="file with one domain per line, # for comments")
     parser.add_argument("--selector", action="append", default=[], help="DKIM selector to check (repeatable)")
+    parser.add_argument("--find-dkim", action="store_true", help="try the usual selectors when none is named")
     parser.add_argument("--json", action="store_true")
     parser.add_argument("--version", action="version", version=__version__)
     args = parser.parse_args(argv)
@@ -222,7 +243,7 @@ def main(argv=None):
     for domain in domains:
         try:
             domain = domain_of(domain)
-            found = check(domain, args.selector)
+            found = check(domain, args.selector, find=True) if args.find_dkim else check(domain, args.selector)
         except Exception as error:  # a DNS failure must not look like a clean result
             print(f"mail-guard: {domain}: {error}", file=sys.stderr)
             failed = True

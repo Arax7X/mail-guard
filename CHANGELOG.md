@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `--find-dkim` looks for keys under well-known selectors.
 - A pasted web or mail address is reduced to its domain instead of being checked as typed.
 - A broken name inside an SPF or DMARC record no longer stops the whole check.
 - Reports DMARC report addresses that would silently receive nothing.
